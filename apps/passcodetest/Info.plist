@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleIdentifier</key>
+	<string>org.nanoapps.passcodetest</string>
+	<key>CFBundleName</key>
+	<string>Passcode Test</string>
+	<key>CFBundleExecutable</key>
+	<string>passcodetest</string>
+	<key>HBAppKind</key>
+	<integer>1</integer>
+	<key>HBIconGlyph</key>
+	<string>lock</string>
+	<key>HBIconColor</key>
+	<string>#5354bf</string>
+	<key>HBMinimumResidentVersion</key>
+	<integer>1796190395</integer>
+</dict>
+</plist>

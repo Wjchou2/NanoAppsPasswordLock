@@ -25,3 +25,8 @@ tools/dependencies/*/target/
 *.rb3
 *.download
 /firmware/*.bin
+
+# Intentionally distributed prebuilt passcode-lock package.
+!/release/Library/resident.hbapp
+!/release/Apps/Passcode Test.nanoapp/app.hbapp
+!/release/Apps/Passcode Test.nanoapp/icon.bin

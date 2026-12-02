@@ -1,240 +1,184 @@
-# NanoApps
+# NanoApps Password Lock
 
-**Run homebrew apps or iOS on iPod nano 7th generation.**
-[![NanoApps Overview](screenshots/NanoApps_Overview.png)](https://www.youtube.com/watch?v=18ioMXBhhTA)
-▶️ **[Watch NanoApps in action on YouTube.](https://www.youtube.com/watch?v=18ioMXBhhTA)**
+A four-digit screen lock for iPod nano 7th generation running NanoApps on RetailOS firmware **39A10023**. The Passcode Test app manages the code; an updated NanoApps resident enforces it across the normal system interface.
 
-NanoApps lets you [run a collection of](#included-apps) and [build your own](#build-and-install-nanoapps-yourself) homebrew apps, or [run iOS](https://github.com/nfzerox/iOSOniPodNano) on iPod nano 7th generation. Out of the box it includes essential utilities like Calculator, Countdown Days, Files, Paint, and Screenshots, productivity tools like Calendar, Notes, Reminders, and Books, and lightweight games like 2048, Tetris, Minesweeper, and Rhythm. NanoApps also adds compatibility with AirPods with H2 chip and iPhone Lightning Dock.
+With a code set, the Nano requests it after reboot and after pressing Power to turn the screen off. Home shortcuts, swipe-back and custom-app launches are blocked until verification succeeds. The unlock screen uses the native keypad with a time/battery bar and an **Enter passcode** heading.
 
-Homebrew apps appear as colorful icons on the native nano Home Screen, render with the full LVGL widget toolkit, and launch with the familiar zoom animation, so they feel at home next to Music and Photos. Games and visualization apps can also use OpenGL ES for 3D rendering. Contributions are very welcome: see [Contributing to NanoApps](#contributing-to-nanoapps), join the [iOS and NanoApps Discord](https://discord.gg/Er3KJwaCMg), and share what you build on [r/ipod](https://www.reddit.com/r/ipod/).
+## Quick install
 
-## Download and Install NanoApps
+You need a Nano already running a compatible NanoApps firmware/bootstrap. This repository does not include an IPSW or install that firmware merely by copying the app. The implementation is specific to **39A10023**; it has not been validated on other firmware builds.
 
-1. Download [NanoApps-2012-Model.ipsw](https://github.com/nfzerox/NanoApps/releases/latest/download/NanoApps-2012-Model.ipsw) or [NanoApps-2015-Model.ipsw](https://github.com/nfzerox/NanoApps/releases/latest/download/NanoApps-2015-Model.ipsw) for your iPod nano.
-2. Connect the iPod and select it in Finder, iTunes, or Apple Devices. Hold Option on Mac or Shift on Windows while clicking Check for Update, then select the downloaded IPSW.
-3. Download [NanoApps-disk.zip](https://github.com/nfzerox/NanoApps/releases/latest/download/NanoApps-disk.zip). Unzip it, and copy all four folders ("Apps", "Data", "iOS", and "Library") to the top level of the iPod's disk in Finder or File Explorer.
-4. Eject the iPod. Homebrew apps will appear automatically on the nanoOS Home Screen.
-5. To install iOS, see [iOS on iPod nano](https://github.com/nfzerox/iOSOniPodNano#installing-ios-on-ipod-nano).
+1. Connect the Nano by USB and open its disk in Finder.
+2. Save a copy of its existing `Library/resident.hbapp` somewhere on your Mac. This is your rollback copy.
+3. Copy **[release/Library/resident.hbapp](release/Library/resident.hbapp)** into the Nano’s `Library` folder, replacing the existing resident.
+4. Copy **[release/Apps/Passcode Test.nanoapp](release/Apps/Passcode%20Test.nanoapp)** into the Nano’s `Apps` folder. Copy the whole `.nanoapp` folder, including its three files. Alternatively unzip [release/passcodetest.zip](release/passcodetest.zip) and copy the resulting folder there.
+5. Eject the Nano, then restart it. Resident changes require a restart.
+6. Open **Passcode Test**, choose **Set code**, and enter the same four digits twice.
+7. Press Power off/on to test the lock. Reboot once to test startup locking.
 
-![Home Screen with NanoApps across multiple iPod nano colors](screenshots/NanoApps_Home.png)
+The supplied resident and app are a matched package. Copying only the app provides code-management controls but does not add the system-wide lock. The package contains no saved passcode, device address, captured firmware dump or personal device logs. Package versions and SHA-256 checksums are in [release/build.json](release/build.json) and [release/SHA256SUMS](release/SHA256SUMS).
 
-To add an app shared by another developer, unzip its app ZIP and copy the `.nanoapp` folder into the Apps folder on the iPod.
+Existing apps and media remain on the Nano. The resident is shared by every NanoApp; use the matching build here rather than deleting that runtime file.
 
-## Included Apps
+## Using the lock
 
-NanoApps ships with a broad collection of apps and games: productivity and reference apps like Notes, Calendar, Wallet, and Elements; creative and utility apps like Paint and Screenshot; arcade, puzzle, card, and board games like 2048, Tetris, Solitaire, and Chess; plus a OpenGL demo app. They group into a few kinds.
+- **Set code:** enter a new four-digit code twice.
+- **Verify code:** check the current code without changing it.
+- **Change code:** verify the current code, then enter the new code twice.
+- **Turn code off:** verify the current code and clear it.
+- **Forgot code / Reset:** clear the experimental code from the management app after you have access to it. If you cannot unlock, use USB recovery below.
 
-### Productivity & Reference
+On the unlock keypad, enter four digits. Delete removes entered digits; it cannot dismiss an empty keypad. Entering an incorrect code leaves the Nano locked. Entering the correct code returns to the previous screen. The current exit animation gives the status bar, heading/dots and keypad matching upward movement; the latest animation adjustment still needs visual confirmation on hardware.
 
-![Productivity & Reference apps on iPod nano](screenshots/NanoApps_Productivity.png)
+Startup locking is armed once per boot when a code is present. Returning to Home after a successful unlock does not immediately re-lock. USB-return handling restores the keypad if the native system removed its view during a disk-mode transition. Pressing Power locks again. Automatic locking from the inactivity timeout is not implemented.
 
-- **[Books](apps/books/books.c)**: a plain-text book reader with paging and bookmarks.
-- **[Calculator](apps/calculator/calculator.c)**: a touch calculator with decimal support.
-- **[Calendar](apps/calendar/calendar.c)**: day, week, month, and year views with events.
-- **[Contacts](apps/contacts/contacts.c)**: a full contacts list with detail views.
-- **[Countdown Days](apps/countdown/countdown.c)**: count down to birthdays, trips, and deadlines, with yearly repeats.
-- **[Dictionary](apps/dictionary/dictionary.c)**: English word definitions with T9-driven lookup.
-- **[Elements](apps/elements/elements.c)**: an interactive 118-element periodic table.
-- **[Files](apps/files/files.c)**: browse the iPod filesystem and view text files.
-- **[Notes](apps/notes/notes.c)**: a multi-note text editor with an on-screen T9 keyboard.
-- **[Passwords](apps/passwords/passwords.c)**: a credential vault with optional TOTP one-time codes.
-- **[Reminders](apps/reminders/reminders.c)**: a checkable to-do list with quick text entry.
-- **[Wallet](apps/wallet/wallet.c)**: colorful cards for tickets, passes, and loyalty.
+## Forgot the code: Mac Terminal recovery
 
-### Tools & Creativity
-
-![Tools & Creativity apps on iPod nano](screenshots/NanoApps_Tools.png)
-
-- **[iOS](apps/ios/ios.c)**: run iOS on iPod nano.
-- **[Clock](apps/clock/clock.c)**: a modern digital clock face.
-- **[Paint](apps/paint/paint.c)**: fast finger painting with a thumbnail library of your drawings.
-- **[Remote](apps/remote/remote.c)**: a transport remote for the built-in Music player.
-- **[Screenshot](apps/screenshot/screenshot.c)**: take and browse screenshots and screen recordings directly on the device.
-- **[Sensors](apps/sensors/sensors.c)**: a toolbox of live hardware readouts (accelerometer, buttons, battery, brightness).
-- **[Spirit Level](apps/level/level.c)**: a bubble level using the accelerometer.
-
-### Games
-
-![Games on iPod nano](screenshots/NanoApps_Games.png)
-
-- **[2048](apps/g2048/g2048.c)**: slide tiles to reach 2048.
-- **[Breakout](apps/breakout/breakout.c)**: break the bricks with a paddle and ball.
-- **[Connect 4](apps/connect4/connect4.c)**: drop discs and connect four in a row.
-- **[Crosswords](apps/crosswords/crosswords.c)**: solve a custom crossword puzzle.
-- **[Golf](apps/golf/golf.c)**: top-down mini golf.
-- **[Match 3](apps/match3/match3.c)**: a Bejeweled-style match-three puzzle.
-- **[Minesweeper](apps/minesweeper/minesweeper.c)**: flag the mines, clear the board.
-- **[Pong](apps/pong/pong.c)**: single-player versus an AI paddle.
-- **[Quiz](apps/quiz/quiz.c)**: multiple-choice trivia with built-in and custom decks.
-- **[Rhythm](apps/rhythm/rhythm.c)**: tap the falling notes in time.
-- **[Simon Says](apps/simonsays/simonsays.c)**: repeat the growing color sequence from memory.
-- **[Snake](apps/snake/snake.c)**: the classic; grow without biting your tail.
-- **[Sudoku](apps/sudoku/sudoku.c)**: 9x9 with a built-in puzzle bank.
-- **[Tetris](apps/tetris/tetris.c)**: stack falling blocks and clear lines.
-- **[Tic-tac-toe](apps/tictactoe/tictactoe.c)**: a 4x4 twist versus an AI.
-- **[Tilt Ball](apps/tiltball/tiltball.c)**: roll a ball with the accelerometer to collect targets.
-- **[Tower](apps/tower/tower.c)**: a Stack-style tap-timing tower builder.
-- **[Wordle](apps/wordle/wordle.c)**: guess the five-letter word in six tries.
-
-### Card & Board Games
-
-![Card & Board games on iPod nano](screenshots/NanoApps_Cards.png)
-
-- **[Chess](apps/chess/chess.c)**: minimalist chess, versus an AI or a second player.
-- **[FreeCell](apps/freecell/freecell.c)**: the open-cell solitaire.
-- **[Heads Up](apps/headsup/headsup.c)**: charades-style guessing with built-in decks.
-- **[Mahjong](apps/mahjong/mahjong.c)**: single-layer pair-matching.
-- **[Solitaire](apps/solitaire/solitaire.c)**: Klondike.
-- **[Texas Hold'em](apps/holdem/holdem.c)**: heads-up poker versus an AI.
-
-### Graphics & Developer
-
-![Graphics & developer apps on iPod nano](screenshots/NanoApps_Graphics.png)
-
-- **[Benchmark](apps/benchmark/benchmark.c)**: LVGL's rendering benchmark on the surface runtime.
-- **[OpenGL](apps/opengl/opengl.c)**: a touch-interactive tour of OpenGL ES 1.1 features, with 3D meshes, textures, and lighting at GPU-backed frame rates.
-- **[Stress](apps/stress/stress.c)**: LVGL's stress test.
-- **[Widgets](apps/widgets/widgets.c)**: LVGL's widget gallery demo.
-
-## Build and Install NanoApps Yourself
-
-On your Mac or Linux computer, open Terminal, then paste and run these commands:
+Connect **one Nano** by USB, then double-click **[Remove Nano Passcode.command](Remove%20Nano%20Passcode.command)** in the repository root. You can also run:
 
 ```sh
-git clone https://github.com/nfzerox/NanoApps.git
-cd NanoApps
-./start
+python3 tools/reset_nano_passcode.py
 ```
 
-The first time you run it, `./start` finds the iPod and sets everything up for you, installing anything that is missing. Choose **Install all apps** from the menu.
+Keep the launcher together with this repository: it uses the included `tools` folder and `start` command. Python 3 is required. The USB helper builds automatically on first use; a source checkout therefore also needs Apple Command Line Tools (`xcode-select --install`). No separate Mac GUI app is required.
 
-> **Note:** the very first build is slow. LVGL has to compile from scratch, which can take a few minutes. This is normal and only happens once; later builds reuse the cached result and are much faster.
+The script removes only these two native passcode files:
 
-The installer restarts the iPod when finished. Homebrew apps will appear automatically on the Home Screen, each as its own colorful icon, with native support for jiggle mode and launch animation.
+```text
+iPod_Control/Device/_locked
+iPod_Control/Device/_unlocked
+```
 
-The menu has everything else too: install a single app, add sample data, and repair the iPod's disk if an install ever hits a read-only error.
+It never reads or prints their contents, and it does not remove apps, music, videos or other preferences. It then restarts the Nano to clear the cached native credential and the resident’s in-memory lock state. If file removal succeeds but automatic restart fails, restart the Nano manually. Afterward you can set a new code in Passcode Test.
 
-## Developing Apps
+The script rejects unexpected symlinks or non-file entries before deleting either file. Its tests use temporary directories; running the tests does not reset a connected Nano.
 
-NanoApps gives you a small C SDK ([`sdk/hb_sdk.h`](sdk/hb_sdk.h)) covering [display](sdk/hb_raw_surface.c), [multitouch](sdk/hb_surface_input.c), [buttons](sdk/hb_button.c), [accelerometer](sdk/hb_accel.c), [battery](sdk/hb_battery.c), [brightness](sdk/hb_brightness.c), [clock](sdk/hb_rtc.c), [filesystem](sdk/hb_fs.c), [audio](sdk/hb_audio.c), and the native UI integration ([home screen icons](sdk/hb_silver_icon.c), [screen surfaces](sdk/hb_lv_surface.c), [screenshots](sdk/hb_screenshot.c), [screen recording](sdk/hb_record.c)). Apps come in three surface kinds: [LVGL widgets](sdk/hb_lv_surface.c) (software-rendered), [OpenGL ES 1.1](sdk/gl.c) (GPU-accelerated 3D), and a [direct-framebuffer mode](sdk/hb_raw_surface.c) for fast immediate-mode drawing.
+## Disable or completely remove
 
-### How `./start` works
+**Disable locking:** use **Turn code off**, or run the USB recovery script. With no stored code, the resident leaves locking inactive.
 
-`./start` is the single entry point for everything: building, installing, scaffolding new apps, pulling screenshots, and repairing the disk. It connects directly to the iPod over USB on macOS and Linux. It finds the iPod's disk automatically by its SCSI model, so you never need to know the device node or give the volume a particular name.
+**Remove the implementation:** clear the code first, replace `Library/resident.hbapp` with your saved compatible resident from before this installation, remove `Apps/Passcode Test.nanoapp`, eject and restart. Deleting only the app does not remove the lock, because the enforcement code lives in the resident. Do not simply delete the resident: it also provides the runtime for other NanoApps.
 
-On first use it installs anything missing, including the ARM toolchain, Python with Pillow, the Rust toolchain, the pinned LVGL checkout, Font Awesome, the firmware builder, and the USB and filesystem tools.
+This is a UI access lock. It does not encrypt NAND storage, lock out a computer over USB, or protect against firmware modification. USB recovery is deliberately possible.
 
-Build everything without touching the device with `./start build`, and run `./start` with no arguments for the interactive menu.
+## What is included
 
-### Scaffold a new app
+| Path | Purpose |
+| --- | --- |
+| `release/Library/resident.hbapp` | Prebuilt resident with lock enforcement and unlock-screen resources. |
+| `release/Apps/Passcode Test.nanoapp/` | Ready-to-copy management app. |
+| `release/passcodetest.zip` | ZIP of that same app folder. |
+| `apps/passcodetest/` | App source, native storage wrapper, UI-task queue and preserved earlier research modules. |
+| `system/silver_resident/screen_lock.c` | Power/startup hooks, verification gate and navigation protections. |
+| `system/silver_resident/screen_lock_layout.h` | Small native layout and transition descriptors; no bundled background bitmap. |
+| `Remove Nano Passcode.command` | Mac Terminal launcher for USB recovery. |
+| `tools/reset_nano_passcode.py` | Targeted passcode-file removal and restart. |
+| `tools/test_screen_lock.c` | Host checks for gate, input cleanup and transition metadata. |
 
-`./start new` clones an existing app of the kind you pick and rewrites its name and identity (folder, source, Makefile, and the `Info.plist` bundle id, name, and executable) so you get a distinct, buildable app to start from:
+The rest of the repository is the NanoApps build/runtime foundation. The lock source is included so it can be rebuilt; it is not a binary-only patch.
+
+## Build and local checks
+
+For a fresh source checkout, use the NanoApps dependency setup:
 
 ```sh
-./start new my_app                 # LVGL widgets (default), clones Clock
-./start new my_game  --kind raw    # direct-framebuffer surface, clones Paint
-./start new my_scene --kind gl     # OpenGL ES surface, clones OpenGL
-./start new my_app   --from notes  # clone a specific existing app instead
+./start deps
+./start build passcodetest
+make -s -C system/silver_resident
+python3 tools/wrap_resident_slot.py \
+  system/silver_resident/build/silver_resident.hbapp \
+  build/firmware/Library/resident.hbapp
+./start package passcodetest --output build/passcodetest.zip
 ```
 
-(or pick **Create a new app** in the `./start` menu.) Then edit `apps/my_app/my_app.c`, build, and install it to the Home Screen:
+The newly built resident is in `build/firmware/Library`, not automatically in `release`. Keep app and resident versions compatible when preparing a new package. The supplied app’s manifest requires resident version **1796190395** or later with this lock interface. Building just the app does not install a new resident; use the copy procedure above for both files.
+
+Run host checks from the repository root:
 
 ```sh
-./start build my_app
-./start install my_app             # builds, packs, installs, then tap its icon
+cc -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined \
+  -Isdk -Isystem/silver_resident tools/test_screen_lock.c -o /tmp/screen-lock-test
+/tmp/screen-lock-test
+
+cc -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined \
+  -Iapps/passcodetest apps/passcodetest/passcode_store.c \
+  tools/test_passcode_store.c -o /tmp/passcode-store-test
+/tmp/passcode-store-test
+
+cc -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined \
+  -Iapps/passcodetest apps/passcodetest/passcode_ui_queue.c \
+  tools/test_passcode_ui_queue.c -o /tmp/passcode-ui-test
+/tmp/passcode-ui-test
+
+python3 -m unittest discover -s tools -p test_reset_nano_passcode.py
 ```
 
-### How apps are built
+Host checks cannot prove native screen rendering or every possible system-navigation path. Hardware checks should cover reboot, Power off/on, Home, swipe-back, wrong/correct codes, returning from USB, and reopening an app after unlocking.
 
-Every app is a self-contained, position-independent `.hbapp` blob plus an `Info.plist` that carries its identity (bundle id, display name, icon glyph and color). The resident registers apps on the Home Screen and launches them on tap, handing each app a framebuffer surface to render into. App files stay under `/Apps`, app data under `/Data`, and runtime files under `/Library`.
+## Research done
 
-Build a ZIP that anyone can install independently, without adding it to this repository or rebuilding other apps:
+### Hidden native passcode support
 
-```sh
-./start package my_app             # produces build/packages/my_app.zip
-```
+The firmware already contains passcode models, keypads and several settings controllers, even though the normal settings interface does not expose a complete general-purpose screen lock. Early tests opened these hidden controllers directly. They revealed working native storage but also incomplete layouts, crashing submenu paths, overlapping panels and unreliable confirmation behavior.
 
-An app's `Makefile` picks the surface kind:
+The final management app uses a clean LVGL interface and the verified native backend. The unlock screen uses the dedicated native verifier instead of navigating through the broken settings flow.
 
-```make
-APP_NAME   := my_app
-SRCS       := my_app.c
-LV_SURFACE := 1          # LVGL widgets  (or GL_SURFACE := 1, or RAW_SURFACE := 1)
-include ../../sdk/hb_app.mk
-```
+### System code versus volume-limit code
 
-- **`LV_SURFACE := 1`**: draw with the full LVGL v9 widget toolkit. Your entry point is `HB_APP_ENTRY(payload_entry)`; build your UI with LVGL as usual (see [`apps/clock`](apps/clock/clock.c), [`apps/notes`](apps/notes/notes.c)).
-- **`GL_SURFACE := 1`**: render 3D with OpenGL ES 1.1. Implement `gl_app_init()` and `gl_app_frame(w, h, frame)` (see [`apps/opengl`](apps/opengl/opengl.c)).
-- **`RAW_SURFACE := 1`**: draw pixels straight into the framebuffer for fast immediate-mode apps and games. Implement `hb_raw_init(w, h)` and `hb_raw_frame(touch)` (see [`apps/paint`](apps/paint/paint.c)).
+The model returned by `0x08400d09` has a backend array at offset `0x38`. System key **1** selects the backend pointer at `model + 0x3c`; key 0 belongs to the volume-lock path and is left alone. The verified system backend has vtable `0x087f29c4`.
 
-LVGL widget apps have a budget of roughly 150 to 200 widgets each; dense grids should render to a canvas (see Paint, Elements, and the canvas-based games).
+Its native setter, validator, verifier and code-present checks are reused. The wrapper checks the firmware and method table before calling them. These are reverse-engineered interfaces for this build, not stable public Apple APIs.
 
-Optional iOS game ports live under `ports/`. Run `python3 tools/build_ios_game.py --help` to prepare a matching original IPA and build an app bundle.
+### Native string ABI and the misleading clear slot
 
-**Keep the compiled app small.** There is a practical ceiling on an app's executable image (code plus bundled assets). If an app grows past roughly half a megabyte, it can fail to launch in a way that's easy to misread as a random bug: the device hangs or reboots when you open the app — and whether it happens can shift between compiler versions, so the same code may run for you and crash for someone else. Large **image assets** are almost always the cause; a single full-color bitmap can be 50 to 100 KB. If you hit this, downscale big images, use a more compact color format (for example RGB565 instead of ARGB8888 where you don't need alpha), or load them at runtime instead of compiling them in. The build prints the image size when it packs the app, so keep an eye on it and leave some headroom.
+Two native string representations appeared during the investigation. The passcode backend expects a two-word CString object, with its own constructor, assignment and destructor. The compact strings used for Silver action names have a different layout. Mixing them caused failed comparisons and unsafe behavior.
 
-### Run a one-off harness
+The backend’s vtable slot `+0x1c` initially looked like a reset operation. Disassembly showed it is a persistence dispatcher. The actual clear routine is `0x08498373`; it empties the credential, clears backend state and removes its two files. Storage operations validate four ASCII digits and check native status before invoking setters that can assert when called in the wrong state.
 
-`apps/` are Home Screen surface apps. For low-level bring-up there are standalone probes under `harnesses/` (button, touch, brightness, filesystem, and font tests) that are built and SCSI-exec'd once, without a Home Screen install:
+### UI-task ownership
 
-```sh
-./start run fs_test
-./start run button_test
-```
+LVGL events run inside the app’s drawing path. Calling native controller/navigation operations directly there caused crashes. A view-bound native timer message provided a verified way to defer those operations onto the UI task. Widget changes remain in the drawing callback. Timer cancellation and view destruction must detach callbacks before an app image can be unloaded.
 
-## Debugging
+The resident’s startup keypad is likewise queued after the current Home dispatch finishes, so it does not push a new screen while Home or USB-return handling is tearing down views.
 
-Apps can write breadcrumbs to a DRAM trace ring:
+### Missing keypad resources and misleading labels
 
-```c
-hb_trace_reset();
-hb_trace_log("BOOT", 0, 0);
-hb_trace_log("STEP", 1, 0);
-```
+The native unlock layout omitted the dot/error template required by the verifier. Borrowing complete volume-limit layouts helped expose the missing pieces, but also brought volume-specific labels and unrelated header controls into the screen.
 
-Print the most recent trace entries (the iPod only needs to be attached to your computer):
+The final lock layout combines the native status bar and keypad with private copies of the required heading/dot metadata. The heading has its own **Enter passcode** string, so normal volume-limit text is not globally replaced. Restoring an opaque black fill was insufficient to restore the intended appearance: the keypad’s native panel image also needed to sit behind the heading and dots. It is referenced from firmware rather than bundled as a new bitmap.
 
-```sh
-./start trace
-```
+### Why enforcement belongs in the resident
 
-Dump raw DRAM at any address with `./start peek 0x09120000 0x200`. After exiting an app you may need to tap the screen once for the normal OS to recover.
+The management app can close or be removed. Locking therefore lives in the heap-loaded NanoApps resident at `Library/resident.hbapp`, which runs outside the foreground app and is reloaded at boot. The Power handler is hooked at `0x0824037c`; startup checks whether a code exists and arms the same gate once per boot.
 
-### If an install fails with `Input/output error`
+While locked, the resident blocks Home shortcuts and custom-app launches and stops lock-screen touches from reaching an underlying app’s touch mailbox. Successful native verification releases the gate and returns to the previous screen. Destroying the keypad view during USB transitions does not itself release the lock.
 
-If an install prints a run of errors like:
+### Swipe-back bypass and the handlers that mattered
 
-```
-Unmounted /dev/sda1
-cp: cannot create regular file '/mnt/nanoapps-ipod/Apps/Executables/Notes.hbapp': Input/output error
-```
+Blocking a controller’s ordinary pop/Cancel method did not stop interactive swipes. The screen could move offscreen and then be recreated, which was visibly wrong and could expose the underlying interface during the transition.
 
-the iPod's FAT filesystem is corrupted (usually from an unclean disconnect). Repair it, then install again:
+The initial drag-back permission hook also missed two native subclasses: each inherited a separate copy of the method pointer. The working build covers the permission slot `+0x19c` in all three tables: `0x087ad85c`, `0x087a8f24` and `0x087be8c8`.
 
-```sh
-./start fsck
-```
+A separate `TSilverDragBackCoordinator` manages interactive movement for individual screen transitions. Its start slot at `0x087b9474 + 0x94` is blocked before the gesture becomes active or moves the panel. Native keypad taps retain their usual path. The user confirmed the corrected swipe protection worked on hardware.
 
-## Screenshots & Screen Recordings
+### Coordinated unlock animation
 
-Install and open the **Screenshot** app to capture and browse screenshots and screen recordings right on the device. Set its capture mode, then triple-click the Home button to grab a screenshot or start and stop a recording; everything is saved to the iPod and viewable in the app.
+The borrowed status bar, keypad and dot templates originally used different exit maps, making pieces fly away in different directions. Their private transition maps now share the native upward exit animation: **ANIM 8**, with a vertical displacement of **-432 pixels**. Their exit timing matches; normal entry and incorrect-code transitions keep their original mappings. This coordinates the panels visually rather than implementing a new framebuffer animation engine. The latest upward-exit change has been built and installed but still needs visual confirmation.
 
-To pull the captured media onto your computer (converted to PNG and GIF, then cleared from the device):
+### Warm reboots and memory lifetime
 
-```sh
-./start pull media
-```
+Firmware RAM can retain a previous boot’s patched entry points. The resident rebuilds forwarding trampolines from checked stock bytes and repoints the hooks to its current allocation; it does not call through stale pointers from an older resident image.
 
-## Contributing to NanoApps
+Resource descriptors and lock callbacks belong to the resident’s lifetime rather than the management app’s unloadable memory. The app executable is about **207 KiB**, with a roughly **49 KiB** icon stored separately. The current wrapped resident is about **29 KiB**. Referencing native UI assets keeps the executable comfortably below the practical image-size ceiling encountered during earlier NanoApp work.
 
-Good places to start:
+### Recovery, diagnostics and limits
 
-- [Build more apps and games](#developing-apps). `./start new` gets you a working app in seconds.
-- Improve the [homebrew apps](apps) and its LVGL integration.
-- Reverse engineer more OS APIs for the [homebrew SDK](sdk/hb_sdk.h) and improve SDK reliability.
-- Bring more to the [OpenGL ES](apps/opengl/opengl.c) path: 3D games and visualizations.
-- Add Windows development and install support.
+Native passcode files are under `iPod_Control/Device`. The `_locked` / `_unlocked` filenames describe native persistence state; they are separate from the resident’s current UI-lock flag. Removing them while the OS still has a credential cached does not immediately clear that running state, which is why USB recovery includes a restart.
 
-[Pull requests](https://github.com/nfzerox/NanoApps/pulls) are welcome. Fork it, play with it, and discuss with fellow hackers on the [NanoApps Discord](https://discord.gg/Er3KJwaCMg). If you make something cool, post it, share it on [r/ipod](https://www.reddit.com/r/ipod/) and social media.
+Diagnostics record operation results and lock phases, never entered digits or keypad action addresses. The app writes `/Data/Passcode-Test.txt`; resident breadcrumbs include `LOCKINIT`, `LOCKBOOT`, `LOCKPUSH`, `LOCKOPEN`, `LOCKFAIL`, `LOCKDRAG` and `LOCKSWIP`. No credential readback is needed for diagnosis or reset.
 
-Includes community work from [nano7-untethered](https://github.com/olievans123/nano7-untethered), [andrew867’s NanoApps](https://github.com/andrew867/NanoApps), [NanoBtFix](https://github.com/Merquice/NanoBtFix), [nano7-a1717-dock](https://github.com/Raphmatt/nano7-a1717-dock), [nano7kit](https://github.com/Shimku/nano7kit), and [ipod_sun](https://github.com/ninjaprawn/ipod_sun).
+On-device testing established working code entry, system-wide Power locking, startup presentation, the corrected background and swipe blocking. The latest coordinated upward animation remains a visual test item. Automatic-idle locking, cryptographic storage protection and firmware builds other than 39A10023 remain outside the implementation.
+
+## Credits
+
+Built on [NanoApps](https://github.com/nfzerox/NanoApps) and its existing resident, SDK and USB tooling. Upstream licenses and credits remain in [LICENSE](LICENSE), dependency directories and source headers. This repository’s additions are the passcode-management app, resident lock integration, native unlock resources, research notes and recovery scripts.

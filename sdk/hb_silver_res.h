@@ -59,6 +59,9 @@ int hb_silver_resdb_publish(void *resdb, unsigned int tag4cc, void *node_storage
  * RAM marker, isn't fooled by DRAM surviving a warm panic-reboot.
  */
 int hb_silver_resdb_has_tag(unsigned int tag4cc);
+/* Return a published DB by tag, or NULL. UI task only. This does not itself
+ * override the main ROM DB used by the native screen factory. */
+void *hb_silver_resdb_find(unsigned int tag4cc);
 /* Unlink one caller-owned node before reusing its DB/blob during a refresh. */
 void hb_silver_resdb_unpublish(void *node_storage);
 

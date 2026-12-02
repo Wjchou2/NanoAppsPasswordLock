@@ -26,6 +26,7 @@
  */
 #include "hb_sdk.h"
 #include "compat_fixes.h"
+#include "screen_lock.h"
 #include "hb_silver_res.h"
 #include "hb_silver_uitask.h"
 #include "hb_silver_icon.h"
@@ -182,6 +183,8 @@ typedef const void *(*getres_t)(void *db, uint32_t type, long id, uint32_t *size
 __attribute__((section(".text.hook"), used, noinline))
 static const void *getres_hook(void *db, uint32_t type, long id, uint32_t *size)
 {
+    const void *lock_resource = hb_screen_lock_resource(type, (uint32_t)id, size);
+    if (lock_resource) return lock_resource;
     /* serve our compiled screen's resources (our id range) from our injected DB
      * — which the main SilverDB lacks; forward everything else unchanged. */
     if ((uint32_t)id >= OUR_ID_BASE) {
@@ -211,6 +214,12 @@ typedef int (*posttouch_t)(void *self);
 __attribute__((section(".text.hook"), used, noinline))
 static int hb_posttouch_hook(void *self)
 {
+    if (hb_screen_locked()) {
+        s_shared.touch[3] = 0;
+        for (unsigned q = 0; q < 8; ++q)
+            s_shared.touch_snap.finger[q][1] = HB_TOUCH_SNAP_EMPTY;
+        return ((posttouch_t)TRAMP(s_posttouch_tramp))(self);
+    }
     volatile int32_t *mb = s_shared.touch;
     int32_t x, y, pressed;
     int r = hb_tl_pick((volatile hb_tl_word *)TOUCH_LIST_HEAD, &x, &y, &pressed);
@@ -1198,6 +1207,7 @@ static void hb_unload_other_apps(int keep)
 __attribute__((used, noinline))
 static void hb_app_launch(void *self, const hb_app_launch_t *L)
 {
+    if (hb_screen_locked()) return;
     int slot = (int)(L - g_launch);
     int load_state = 0;
     if (slot < 0 || slot >= g_launch_count)
@@ -1519,6 +1529,7 @@ static int hb_home_message_hook(void *self, void *msg)
             s_refresh_pending = 0;
             if (hb_refresh_apps(1))
                 hb_try_autolaunch(self);
+            hb_screen_lock_resume();
         }
         return 1;
     }
@@ -1579,6 +1590,8 @@ static int action_hook(void *self, const char *name, void *msg)
         s_hooks_patched = 1;
         int bt_fix = hb_bluetooth_fix();
         int dock_fix = hb_dock_fix();
+        int screen_lock = hb_screen_lock_install();
+        hb_trace_log("LOCKINIT", (uint32_t)screen_lock, 0);
         hb_trace_log("BTFIX   ", (uint32_t)bt_fix, 0);
         hb_trace_log("DOCKFIX ", (uint32_t)dock_fix, 0);
         hb_boot_report(0x154u, (uint32_t)bt_fix);
@@ -1636,6 +1649,7 @@ static int action_hook(void *self, const char *name, void *msg)
     if (!s_apps_loaded) {
         hb_trace_log("APPLOAD ", 0, 0);
         s_apps_loaded = 1;
+        hb_screen_lock_boot_arm();
         s_refreshing = 1; /* registration may yield to a nested USB notice */
 
         /* Read the optional colour override before publishing Home items.
@@ -1672,7 +1686,8 @@ static int action_hook(void *self, const char *name, void *msg)
             /* Pre-desktop cohesive Auto-Boot: if /iOS/.autoboot is armed (and Home/Vol+
              * not held), pivot straight into iOS BEFORE registering Home items so
              * RetailOS's exact device-color Apple boot logo stays untouched on screen. */
-            hb_try_preboot_ios(pack, s_files, dc_idx);
+            if (!hb_screen_locked())
+                hb_try_preboot_ios(pack, s_files, dc_idx);
             g_launch_count = hb_app_register_pack(pack,
                                 hb_os_alloc,    /* nothrow; every callee NULL-checks */
                                 (void (*)(const char *, uint32_t, uint32_t))&hb_trace_log,
@@ -1709,9 +1724,14 @@ static int action_hook(void *self, const char *name, void *msg)
     if (name) {
         const char *p = name, *want = "NanoAppsInitialize";
         while (*want && *want == *p) { want++; p++; }
-        if (!*want && !*p) return 1;
+        if (!*want && !*p) {
+            hb_screen_lock_resume();
+            return 1;
+        }
     }
-    return ((dispatch_t)HB_SILVER_HOME_DISPATCH_ORIG)(self, name, msg);
+    int result = ((dispatch_t)HB_SILVER_HOME_DISPATCH_ORIG)(self, name, msg);
+    hb_screen_lock_resume();
+    return result;
 }
 
 /* Entry, called once per boot by the heap bootstrap after it has loaded,

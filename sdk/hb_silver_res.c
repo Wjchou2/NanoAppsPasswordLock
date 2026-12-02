@@ -98,6 +98,20 @@ int hb_silver_resdb_has_tag(unsigned int tag4cc)
     return 0;
 }
 
+void *hb_silver_resdb_find(unsigned int tag4cc)
+{
+    void *model = ((get_ptr_t)FN_THUMB(ADDR_RES_MODEL))();
+    if (!model) return 0;
+    uint32_t *sentinel = *(uint32_t **)((char *)model + RESDB_CHAIN_OFF);
+    if (!sentinel) return 0;
+    uint32_t *node = (uint32_t *)(uintptr_t)sentinel[0];
+    for (unsigned count = 0; node && node != sentinel && count < 128; ++count) {
+        if (node[2] == tag4cc) return (void *)(uintptr_t)node[3];
+        node = (uint32_t *)(uintptr_t)node[0];
+    }
+    return 0;
+}
+
 void hb_silver_home_add_item(const char *sbid, int label_id, int image_id)
 {
     void *model = ((get_ptr_t)FN_THUMB(ADDR_SB_MODEL))();

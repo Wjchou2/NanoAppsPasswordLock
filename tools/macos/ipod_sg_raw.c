@@ -6,7 +6,7 @@
  * via com_apple_driver_iPodSBCNub (SCSITaskDeviceCategory = iPodUserClientDevice).
  *
  * Usage (subset of sg_raw):
- *   ipod_sg_raw [-s N -i INFILE] [-o OUTFILE -r N] [-t TIMEOUT_SECONDS] [-v] DEV CDB_HEX...
+ *   ipod_sg_raw [-s N -i INFILE] [-o OUTFILE -r N] [-t TIMEOUT_SECONDS] [-n PAGES] [-v] DEV CDB_HEX...
  * DEV selects a BSD disk; the matching iPod SCSI nub is selected by USB ancestry.
  * DEV=auto permits START STOP UNIT (load/eject) and read-only C6/98 peek on one iPod. This
  * reactivates ejected media when no BSD disk exists to select by ancestry.
@@ -62,16 +62,18 @@ static void die(const char *m, IOReturn r) {
 int main(int argc, char **argv) {
     const char *infile = NULL, *outfile = NULL;
     long slen = 0, rlen = 0; UInt32 timeout = 10000;
+    unsigned long pages = 1;
     int opt;
-    while ((opt = getopt(argc, argv, "s:i:o:r:t:v")) != -1) {
+    while ((opt = getopt(argc, argv, "s:i:o:r:t:n:v")) != -1) {
         switch (opt) {
         case 's': slen = number(optarg, 0, 16 * 1024 * 1024); break;
         case 'i': infile = optarg; break;
         case 'o': outfile = optarg; break;
         case 'r': rlen = number(optarg, 0, 16 * 1024 * 1024); break;
         case 't': timeout = (UInt32)number(optarg, 0, UINT_MAX / 1000) * 1000; break;
+        case 'n': pages = number(optarg, 10, 32); break;
         case 'v': verbose++; break;
-        default: fprintf(stderr, "usage: %s [-s N -i in] [-o out -r N] [-t seconds] DEV CDB...\n", argv[0]); return 1;
+        default: fprintf(stderr, "usage: %s [-s N -i in] [-o out -r N] [-t seconds] [-n pages] DEV CDB...\n", argv[0]); return 1;
         }
     }
     if (argc - optind < 2) { fprintf(stderr, "need DEV and CDB bytes\n"); return 1; }
@@ -96,6 +98,15 @@ int main(int argc, char **argv) {
 
     if (cdb[0] == 0xc6 && (cdblen < 2 || cdb[1] != 0x98)) {
         fprintf(stderr, "only the iTunes/Finder-compatible C6/98 debug channel is supported\n");
+        return 1;
+    }
+
+    uint32_t read_address = ((uint32_t)cdb[3] << 24) | ((uint32_t)cdb[4] << 16)
+        | ((uint32_t)cdb[5] << 8) | cdb[6];
+    if (!pages || (pages != 1 && (!is_peek || strcmp(outfile, "-") ||
+        (read_address & 511u) || read_address < 0x08000000u ||
+        read_address > 0x0a000000u - pages * 512u))) {
+        fprintf(stderr, "invalid read-only page range\n");
         return 1;
     }
 
@@ -156,40 +167,53 @@ int main(int argc, char **argv) {
     SCSITaskInterface **task = (*dev)->CreateSCSITask(dev);
     if (!task) die("CreateSCSITask", 0);
 
-    /* SCSITaskLib only accepts 6/10/12/16-byte CDBs; sg_raw sends any length (the
-     * iPod's vendor c6 98 .. commands are 7 bytes). Pad with zeros to the next valid
-     * size -- vendor-group opcodes carry no fixed length, the device ignores the tail. */
-    { UInt8 valid[] = {6, 10, 12, 16}; for (int i = 0; i < 4; i++) if (cdblen <= valid[i]) { cdblen = valid[i]; break; } }
-    kr = (*task)->SetCommandDescriptorBlock(task, cdb, cdblen);
-    if (kr) die("SetCommandDescriptorBlock", kr);
-    SCSITaskSGElement sg = { (mach_vm_address_t)buf, (mach_vm_size_t)len };
-    kr = (*task)->SetScatterGatherEntries(task, len ? &sg : NULL, len ? 1 : 0, (UInt64)len, dir);
-    if (kr) die("SetScatterGatherEntries", kr);
-    (*task)->SetTimeoutDuration(task, timeout);
-
-    SCSI_Sense_Data sense; memset(&sense, 0, sizeof sense);
-    SCSITaskStatus status = 0xff; UInt64 realized = 0;
-    kr = (*task)->ExecuteTaskSync(task, &sense, &status, &realized);
-
-    if (verbose || kr || status != kSCSITaskStatus_GOOD || realized != (UInt64)len)
-        fprintf(stderr, "ipod_sg_raw: cdb=%02x%s status=0x%02x kr=0x%08x realized=%llu sense=%02x/%02x/%02x\n",
-                cdb[0], cdblen > 1 ? "…" : "", status, kr, realized,
-                sense.SENSE_KEY & 0x0f, sense.ADDITIONAL_SENSE_CODE, sense.ADDITIONAL_SENSE_CODE_QUALIFIER);
-
-    int rc = (kr == kIOReturnSuccess && status == kSCSITaskStatus_GOOD && realized == (UInt64)len) ? 0 : 3;
-    if (rc == 0 && rlen && outfile) {
-        int fd = strcmp(outfile, "-") ? open(outfile, O_WRONLY | O_CREAT | O_TRUNC, 0644) : 1;
-        if (fd < 0) { perror(outfile); rc = 3; }
-        else {
-            size_t done = 0;
-            while (done < (size_t)rlen) {
-                ssize_t n = write(fd, buf + done, rlen - done);
-                if (n < 0 && errno == EINTR) continue;
-                if (n <= 0) { perror("write"); rc = 3; break; }
-                done += (size_t)n;
-            }
-            if (fd != 1 && close(fd) != 0) rc = 3;
+    int rc = 0;
+    for (unsigned long page = 0; page < pages; page++) {
+        if (page) {
+            kr = (*task)->ResetForNewTask(task);
+            if (kr) { rc = 3; break; }
+            read_address += 512u;
+            cdb[3] = (UInt8)(read_address >> 24);
+            cdb[4] = (UInt8)(read_address >> 16);
+            cdb[5] = (UInt8)(read_address >> 8);
+            cdb[6] = (UInt8)read_address;
         }
+        /* SCSITaskLib only accepts 6/10/12/16-byte CDBs; sg_raw sends any length (the
+         * iPod's vendor c6 98 .. commands are 7 bytes). Pad with zeros to the next valid
+         * size -- vendor-group opcodes carry no fixed length, the device ignores the tail. */
+        { UInt8 valid[] = {6, 10, 12, 16}; for (int i = 0; i < 4; i++) if (cdblen <= valid[i]) { cdblen = valid[i]; break; } }
+        kr = (*task)->SetCommandDescriptorBlock(task, cdb, cdblen);
+        if (kr) die("SetCommandDescriptorBlock", kr);
+        SCSITaskSGElement sg = { (mach_vm_address_t)buf, (mach_vm_size_t)len };
+        kr = (*task)->SetScatterGatherEntries(task, len ? &sg : NULL, len ? 1 : 0, (UInt64)len, dir);
+        if (kr) die("SetScatterGatherEntries", kr);
+        (*task)->SetTimeoutDuration(task, timeout);
+
+        SCSI_Sense_Data sense; memset(&sense, 0, sizeof sense);
+        SCSITaskStatus status = 0xff; UInt64 realized = 0;
+        kr = (*task)->ExecuteTaskSync(task, &sense, &status, &realized);
+
+        if (verbose || kr || status != kSCSITaskStatus_GOOD || realized != (UInt64)len)
+            fprintf(stderr, "ipod_sg_raw: cdb=%02x%s status=0x%02x kr=0x%08x realized=%llu sense=%02x/%02x/%02x\n",
+                    cdb[0], cdblen > 1 ? "…" : "", status, kr, realized,
+                    sense.SENSE_KEY & 0x0f, sense.ADDITIONAL_SENSE_CODE, sense.ADDITIONAL_SENSE_CODE_QUALIFIER);
+
+        rc = (kr == kIOReturnSuccess && status == kSCSITaskStatus_GOOD && realized == (UInt64)len) ? 0 : 3;
+        if (rc == 0 && rlen && outfile) {
+            int fd = strcmp(outfile, "-") ? open(outfile, O_WRONLY | O_CREAT | O_TRUNC, 0644) : 1;
+            if (fd < 0) { perror(outfile); rc = 3; }
+            else {
+                size_t done = 0;
+                while (done < (size_t)rlen) {
+                    ssize_t n = write(fd, buf + done, rlen - done);
+                    if (n < 0 && errno == EINTR) continue;
+                    if (n <= 0) { perror("write"); rc = 3; break; }
+                    done += (size_t)n;
+                }
+                if (fd != 1 && close(fd) != 0) rc = 3;
+            }
+        }
+        if (rc) break;
     }
     (*task)->Release(task);
     (*dev)->ReleaseExclusiveAccess(dev);
